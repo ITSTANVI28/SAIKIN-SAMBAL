@@ -53,6 +53,7 @@ export interface AppOptions {
 export function createApp(options: AppOptions = {}): express.Express {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
 
   app.use(
     helmet({
@@ -145,17 +146,19 @@ export function createApp(options: AppOptions = {}): express.Express {
     }
   });
 
-  // Serve built client assets when running in production
-  const distDir = path.resolve(process.cwd(), 'dist');
-  if (fs.existsSync(distDir)) {
-    app.use(express.static(distDir, { maxAge: '1d' }));
-    app.get('/{*splat}', (req: Request, res: Response, next: NextFunction) => {
-      if (req.path.startsWith('/api/')) {
-        next();
-        return;
-      }
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+  // Serve built client assets when running standalone (Vercel serves dist/ via CDN)
+  if (!process.env.VERCEL) {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    if (fs.existsSync(distDir)) {
+      app.use(express.static(distDir, { maxAge: '1d' }));
+      app.get('/{*splat}', (req: Request, res: Response, next: NextFunction) => {
+        if (req.path.startsWith('/api/')) {
+          next();
+          return;
+        }
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   }
 
   app.use((_req: Request, res: Response) => {
